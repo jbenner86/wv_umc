@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WV UMC Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      font-family: sans-serif;
+    }
+    #wv-umc-map {
+      width: 100%;
+      height: 100vh;
+      min-height: 550px;
+      background: #e5e7eb;
+    }
+    /* County name labels: sits below church points and ignores mouse clicks */
+    .county-label-tooltip {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+      color: #4a4238;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      white-space: nowrap;
+      pointer-events: none !important;
+      text-shadow:
+        -1px -1px 0 rgba(255, 255, 255, 0.85),
+         1px -1px 0 rgba(255, 255, 255, 0.85),
+        -1px  1px 0 rgba(255, 255, 255, 0.85),
+         1px  1px 0 rgba(255, 255, 255, 0.85);
+    }
+    .county-label-tooltip::before {
+      display: none !important;
+    }
+    .hide-county-labels .county-label-tooltip {
+      display: none !important;
+    }
+    /* Navigation bar styling */
+    .gs-nav-bar {
+      display: flex;
+      flex-direction: column;
+      background: #fff;
+      border: 2px solid rgba(0, 0, 0, 0.25);
+      border-radius: 4px;
+      overflow: hidden;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.2);
+    }
+    .gs-nav-btn {
+      width: 32px;
+      height: 32px;
+      border: none;
+      border-bottom: 1px solid #ddd;
+      background: #fff;
+      color: #222;
+      font-size: 18px;
+      font-weight: bold;
+      line-height: 1;
+      text-decoration: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      margin: 0;
+    }
+    .gs-nav-btn:last-child {
+      border-bottom: none;
+    }
+    .gs-nav-btn:hover {
+      background: #f0f0f0;
+    }
+    .gs-nav-btn:active {
+      background: #e2e8f0;
+    }
+    /* Custom <button> close control inside popups */
+    .popup-wrapper {
+      position: relative;
+      min-width: 210px;
+      padding-top: 22px;
+    }
+    .gs-popup-close {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      width: 26px;
+      height: 26px;
+      border: none;
+      border-radius: 4px;
+      background: #f3f4f6;
+      color: #374151;
+      font-size: 18px;
+      font-weight: bold;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+    .gs-popup-close:hover {
+      background: #e5e7eb;
+      color: #000;
+    }
+    .map-legend {
+      background: white;
+      padding: 10px 14px;
+      border-radius: 5px;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.4);
+      font-size: 13px;
+      line-height: 1.5;
+      color: #333;
+    }
+    .map-legend h4 {
+      margin: 0 0 6px;
+      font-size: 14px;
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      margin-right: 7px;
+      vertical-align: middle;
+      border: 1.5px solid #fff;
+      box-shadow: 0 0 2px rgba(0,0,0,0.5);
+    }
+    .church-popup-table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 12.5px;
+    }
+    .church-popup-table td {
+      padding: 4px 6px;
+      border-bottom: 1px solid #e5e7eb;
+      vertical-align: top;
+    }
+    .church-popup-table tr:last-child td {
+      border-bottom: none;
+    }
+    .church-popup-table td.attr-label {
+      font-weight: 600;
+      color: #374151;
+      white-space: nowrap;
+      padding-right: 10px;
+    }
+    .church-popup-table td.attr-val {
+      color: #111827;
+    }
+  </style>
+</head>
+<body>
+
+<div id="wv-umc-map"></div>
+
+<script>
+  const defaultCenter = [38.9, -80.4];
+  const defaultZoom = 7;
+  const labelMinZoom = 8;
+  const hostedMapUrl = 'https://jbenner86.github.io/wv_umc/';
+  let fullMapBounds = null;
+
+  const map = L.map('wv-umc-map', { zoomControl: false }).setView(defaultCenter, defaultZoom);
+
+  setTimeout(() => map.invalidateSize(), 200);
+
+  // Standard OpenStreetMap Basemap
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+    maxZoom: 19
+  }).addTo(map);
+
+  function updateLabelVisibility() {
+    const container = map.getContainer();
+    if (map.getZoom() >= labelMinZoom) {
+      container.classList.remove('hide-county-labels');
+    } else {
+      container.classList.add('hide-county-labels');
+    }
+  }
+  map.on('zoomend', updateLabelVisibility);
+  updateLabelVisibility();
+
+  let resizeTimer;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      map.invalidateSize({ animate: false });
+    }, 150);
+  });
+
+  // Navigation Control (+, -, Full Extent, and Open Full-Screen Tab)
+  const CustomNavControl = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd: function () {
+      const container = L.DomUtil.create('div', 'gs-nav-bar');
+
+      function addButton(symbol, title, onClickFn) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'gs-nav-btn';
+        btn.innerHTML = symbol;
+        btn.title = title;
+        btn.setAttribute('aria-label', title);
+        btn.onclick = function (e) {
+          e.stopPropagation();
+          onClickFn();
+        };
+        container.appendChild(btn);
+      }
+
+      addButton('+', 'Zoom in', () => map.zoomIn());
+      addButton('&minus;', 'Zoom out', () => map.zoomOut());
+      addButton('&#8962;', 'Zoom to entire map', () => {
+        if (fullMapBounds && fullMapBounds.isValid()) {
+          map.fitBounds(fullMapBounds);
+        } else {
+          map.setView(defaultCenter, defaultZoom);
+        }
+      });
+
+      // Only show the "Open full screen in new tab" link when embedded inside an iframe
+      if (window.self !== window.top) {
+        const fullLink = document.createElement('a');
+        fullLink.className = 'gs-nav-btn';
+        fullLink.href = hostedMapUrl;
+        fullLink.target = '_blank';
+        fullLink.rel = 'noopener noreferrer';
+        fullLink.innerHTML = '&#x26F6;';
+        fullLink.title = 'Open full-screen map in new tab';
+        fullLink.setAttribute('aria-label', 'Open full-screen map in new tab');
+        container.appendChild(fullLink);
+      }
+
+      L.DomEvent.disableClickPropagation(container);
+      L.DomEvent.disableScrollPropagation(container);
+      return container;
+    }
+  });
+  map.addControl(new CustomNavControl());
+
+  // 3-tier pane order: Counties (410) -> County Labels (425) -> Church Points (450)
+  map.createPane('countiesPane');
+  map.getPane('countiesPane').style.zIndex = 410;
+
+  map.createPane('countyLabelsPane');
+  map.getPane('countyLabelsPane').style.zIndex = 425;
+  map.getPane('countyLabelsPane').style.pointerEvents = 'none';
+
+  map.createPane('churchesPane');
+  map.getPane('churchesPane').style.zIndex = 450;
+
+  const countiesUrl = 'https://raw.githubusercontent.com/jbenner86/wv_umc/main/County_Boundar_FeaturesToJSO.txt';
+  const churchesUrl = 'https://raw.githubusercontent.com/jbenner86/wv_umc/main/United%20Methodi_FeaturesToJSO.txt';
+
+  function getUwfColor(properties) {
+    if (!properties) return '#1d4ed8';
+    const key = Object.keys(properties).find(
+      k => k.toLowerCase().replace(/[\s_]+/g, '') === 'uwfunit'
+    );
+    const val = key ? String(properties[key]).trim().toLowerCase() : '';
+    return (val === 'yes' || val === 'y' || val === 'true' || val === '1')
+      ? '#dc2626'
+      : '#1d4ed8';
+  }
+
+  function formatFieldName(key) {
+    return key.replace(/_/g, ' ').trim();
+  }
+
+  // 1. County Boundaries + Non-blocking Center Labels
+  fetch(countiesUrl)
+    .then(res => res.json())
+    .then(data => {
+      const countyLayer = L.geoJSON(data, {
+        pane: 'countiesPane',
+        style: {
+          color: '#5c5346',
+          weight: 1.5,
+          fillColor: '#f5f5dc',
+          fillOpacity: 0.5
+        },
+        onEachFeature: (feature, layer) => {
+          const p = feature.properties || {};
+          const rawLabel = p.NAME || p.COUNTY || p.County || p.NAMELSAD || p.COUNTYNAME;
+          if (rawLabel) {
+            const cleanLabel = String(rawLabel).replace(/\s+County$/i, '');
+            layer.bindTooltip(cleanLabel, {
+              permanent: true,
+              direction: 'center',
+              className: 'county-label-tooltip',
+              pane: 'countyLabelsPane'
+            });
+          }
+        }
+      }).addTo(map);
+
+      fullMapBounds = countyLayer.getBounds();
+      map.fitBounds(fullMapBounds);
+      updateLabelVisibility();
+    })
+    .catch(err => console.error('Error loading counties:', err));
+
+  // 2. Church Points with native <button> popup close control
+  fetch(churchesUrl)
+    .then(res => res.json())
+    .then(data => {
+      L.geoJSON(data, {
+        pane: 'churchesPane',
+        pointToLayer: (feature, latlng) => {
+          return L.circleMarker(latlng, {
+            pane: 'churchesPane',
+            interactive: true,
+            radius: 6.5,
+            fillColor: getUwfColor(feature.properties),
+            color: '#ffffff',
+            weight: 1.5,
+            opacity: 1,
+            fillOpacity: 0.95
+          });
+        },
+        onEachFeature: (feature, layer) => {
+          const p = feature.properties || {};
+          const skipFields = ['objectid', 'fid', 'globalid', 'shape_leng', 'shape_area'];
+          const rows = Object.entries(p)
+            .filter(([key, val]) =>
+              val !== null &&
+              String(val).trim() !== '' &&
+              !skipFields.includes(key.toLowerCase().replace(/[\s_]+/g, ''))
+            )
+            .map(([key, val]) => `
+              <tr>
+                <td class="attr-label">${formatFieldName(key)}</td>
+                <td class="attr-val">${val}</td>
+              </tr>
+            `)
+            .join('');
+
+          const tableHtml = rows
+            ? `<div style="max-height:220px;overflow-y:auto;"><table class="church-popup-table">${rows}</table></div>`
+            : '<div>No attribute details available for this location.</div>';
+
+          const wrapper = document.createElement('div');
+          wrapper.className = 'popup-wrapper';
+
+          const closeBtn = document.createElement('button');
+          closeBtn.type = 'button';
+          closeBtn.className = 'gs-popup-close';
+          closeBtn.innerHTML = '&times;';
+          closeBtn.title = 'Close';
+          closeBtn.setAttribute('aria-label', 'Close popup');
+          closeBtn.onclick = function (e) {
+            e.stopPropagation();
+            map.closePopup();
+          };
+
+          const contentDiv = document.createElement('div');
+          contentDiv.innerHTML = tableHtml;
+
+          wrapper.appendChild(closeBtn);
+          wrapper.appendChild(contentDiv);
+
+          layer.bindPopup(wrapper, { maxWidth: 320, closeButton: false });
+
+          layer.on('mouseover', function () {
+            this.bringToFront();
+          });
+        }
+      }).addTo(map);
+    })
+    .catch(err => console.error('Error loading churches:', err));
+
+  // 3. Legend
+  const legend = L.control({ position: 'bottomright' });
+  legend.onAdd = function () {
+    const div = L.DomUtil.create('div', 'map-legend');
+    div.innerHTML = `
+      <h4>UWF Unit</h4>
+      <div><span class="legend-dot" style="background:#dc2626;"></span>Yes</div>
+      <div><span class="legend-dot" style="background:#1d4ed8;"></span>No</div>
+    `;
+    return div;
+  };
+  legend.addTo(map);
+</script>
+
+</body>
+</html>
